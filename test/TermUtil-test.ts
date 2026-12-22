@@ -525,6 +525,8 @@ describe('TermUtil', () => {
       [ 'L1:a2:EN0:', FACTORY.literal('a', 'EN') ],
       [ 'L1:a2:en3:ltr', FACTORY.literal('a', { language: 'en', direction: 'ltr' }) ],
       [ 'L1:a2:en3:rtl', FACTORY.literal('a', { language: 'en', direction: 'rtl' }) ],
+      [ 'L1:a0:3:ltr', FACTORY.literal('a', { language: '', direction: 'ltr' }) ],
+      [ 'L1:a0:3:rtl', FACTORY.literal('a', { language: '', direction: 'rtl' }) ],
       [ 'QN1:sN1:pN2:?aD', FACTORY.quad(s, p, FACTORY.namedNode('?a')) ],
       [ 'QN1:sN1:pV1:aD', FACTORY.quad(s, p, FACTORY.variable('a')) ],
       [ 'QN1:sN1:pV1:aN0:', FACTORY.quad(s, p, FACTORY.variable('a'), FACTORY.namedNode('')) ],
@@ -544,6 +546,10 @@ describe('TermUtil', () => {
         const literal = <RDF.Literal> { ...FACTORY.literal('a', 'en'), direction: undefined };
         expect(TermUtil.termToUniqueKey(literal)).toBe('L1:a2:en0:');
       });
+
+      it.each([ 'Other', undefined ])('should throw for the unknown term type %s', (termType) => {
+        expect(() => TermUtil.termToUniqueKey(<any> { termType })).toThrow(`Unknown term type ${termType}`);
+      });
     });
 
     describe('#uniqueKeyToTerm', () => {
@@ -556,6 +562,13 @@ describe('TermUtil', () => {
         const namedNode = jest.spyOn(dataFactory, 'namedNode');
         TermUtil.uniqueKeyToTerm('QN1:sN1:pT1:a1:bD', dataFactory);
         expect(namedNode.mock.calls).toEqual([[ 's' ], [ 'p' ], [ 'b' ]]);
+      });
+
+      it('should support data factories without support for directions', () => {
+        const dataFactory = new DataFactory();
+        const literal = jest.spyOn(dataFactory, 'literal');
+        TermUtil.uniqueKeyToTerm('L1:a2:en0:', dataFactory);
+        expect(literal).toHaveBeenCalledWith('a', 'en');
       });
 
       it('should throw for a variable if the data factory does not support variables', () => {

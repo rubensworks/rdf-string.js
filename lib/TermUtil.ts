@@ -271,7 +271,11 @@ export function termToUniqueKey(term: RDF.Term): string {
 export function termsToUniqueKey(terms: (RDF.Term | undefined)[]): string {
   const keyParts: string[] = [];
   for (const term of terms) {
-    appendKeyParts(keyParts, term);
+    if (term) {
+      appendKeyParts(keyParts, term);
+    } else {
+      keyParts.push('-');
+    }
   }
   // A single join creates a flat string, whereas concatenating would keep every value alive in memory.
   return keyParts.join('');
@@ -280,13 +284,10 @@ export function termsToUniqueKey(terms: (RDF.Term | undefined)[]): string {
 /**
  * Append the type tag and length-prefixed values of a term to the parts of a key.
  * @param {string[]} keyParts The parts to append to.
- * @param {RDF.Term | undefined} term An RDFJS term, or undefined for a missing term.
+ * @param {RDF.Term} term An RDFJS term.
  */
-function appendKeyParts(keyParts: string[], term: RDF.Term | undefined): void {
-  switch (term?.termType) {
-    case undefined:
-      keyParts.push('-');
-      break;
+function appendKeyParts(keyParts: string[], term: RDF.Term): void {
+  switch (term.termType) {
     case 'NamedNode':
       keyParts.push('N', prefixLength(term.value));
       break;
@@ -300,7 +301,7 @@ function appendKeyParts(keyParts: string[], term: RDF.Term | undefined): void {
       keyParts.push('D');
       break;
     case 'Literal':
-      if (term.language) {
+      if (term.language || term.direction) {
         keyParts.push('L', prefixLength(term.value), prefixLength(term.language), prefixLength(term.direction ?? ''));
       } else if (term.datatype.value === XSD_STRING) {
         keyParts.push('S', prefixLength(term.value));
@@ -315,6 +316,8 @@ function appendKeyParts(keyParts: string[], term: RDF.Term | undefined): void {
       appendKeyParts(keyParts, term.object);
       appendKeyParts(keyParts, term.graph);
       break;
+    default:
+      throw new Error(`Unknown term type ${(<RDF.Term> term).termType}`);
   }
 }
 
@@ -356,10 +359,11 @@ export function uniqueKeyToTerm(key: string, dataFactory: RDF.DataFactory<RDF.Ba
       case 'D': return dataFactory.defaultGraph();
       case 'S': return dataFactory.literal(readValue());
       case 'T': return dataFactory.literal(readValue(), dataFactory.namedNode(readValue()));
-      case 'L': return dataFactory.literal(
-        readValue(),
-        { language: readValue(), direction: <RDF.DirectionalLanguage['direction']> readValue() },
-      );
+      case 'L': {
+        const [ value, language, direction ] = [ readValue(), readValue(), readValue() ];
+        // Only pass a direction if there is one, as older data factories do not support it
+        return dataFactory.literal(value, direction ? { language, direction: <'ltr' | 'rtl'> direction } : language);
+      }
       case 'Q': return dataFactory.quad(readTerm(), readTerm(), readTerm(), readTerm());
       default: throw new Error(`${key} is not the unique key of a term`);
     }
