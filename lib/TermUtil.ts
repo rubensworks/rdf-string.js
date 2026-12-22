@@ -2,6 +2,7 @@ import type * as RDF from '@rdfjs/types';
 import { DataFactory } from 'rdf-data-factory';
 
 const FACTORY = new DataFactory();
+const XSD_STRING = 'http://www.w3.org/2001/XMLSchema#string';
 
 /**
  * Utility methods for converting between string-based RDF representations and RDFJS objects.
@@ -34,7 +35,7 @@ export function termToString<T extends RDF.Term | undefined | null>(term: T): T 
       const literalValue: RDF.Literal = term;
       return <any> (`"${literalValue.value}"${
       literalValue.datatype &&
-      literalValue.datatype.value !== 'http://www.w3.org/2001/XMLSchema#string' &&
+      literalValue.datatype.value !== XSD_STRING &&
       literalValue.datatype.value !== 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString' &&
       literalValue.datatype.value !== 'http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString' ?
         `^^${literalValue.datatype.value}` :
@@ -74,7 +75,7 @@ export function getLiteralType(literalValue: string): string {
   }
   return match[1] || (match[2] ?
     'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString' :
-    'http://www.w3.org/2001/XMLSchema#string');
+    XSD_STRING);
 }
 
 /**
@@ -241,6 +242,117 @@ export function stringQuadToQuad<TQ extends RDF.BaseQuad = RDF.Quad>(
     stringToTerm(stringQuad.object, dataFactory),
     stringToTerm(stringQuad.graph, dataFactory),
   );
+}
+
+/**
+ * Convert an RDFJS term to a string that, unlike termToString, is equal only for equal terms.
+ * Keys are self-delimiting, so concatenations of them are unique as well.
+ * @param {RDF.Term} term An RDFJS term.
+ * @return {string} A key from which uniqueKeyToTerm can recreate the term.
+ */
+export function termToUniqueKey(term: RDF.Term): string {
+  switch (term.termType) {
+    case 'NamedNode': return joinKeyParts('N', term.value);
+    case 'BlankNode': return joinKeyParts('B', term.value);
+    case 'Variable': return joinKeyParts('V', term.value);
+    case 'DefaultGraph': return 'D';
+    case 'Literal':
+      if (term.language) {
+        return joinKeyParts('L', term.value, term.language, term.direction ?? '');
+      }
+      return term.datatype.value === XSD_STRING ?
+        joinKeyParts('S', term.value) :
+        joinKeyParts('T', term.value, term.datatype.value);
+    case 'Quad': return `Q${termsToUniqueKey([ term.subject, term.predicate, term.object, term.graph ])}`;
+  }
+}
+
+/**
+ * Convert a sequence of RDFJS terms to a string that is equal only for equal sequences.
+ * @param {(RDF.Term | undefined)[]} terms RDFJS terms, where undefined represents a missing term.
+ * @return {string} A key from which uniqueKeyToTerms can recreate the terms.
+ */
+export function termsToUniqueKey(terms: (RDF.Term | undefined)[]): string {
+  return terms.map(term => term ? termToUniqueKey(term) : '-').join('');
+}
+
+/**
+ * Join a term type tag and length-prefixed values.
+ * @param {string} tag A character that identifies the type and the number of values.
+ * @param {string[]} values The values that make up the term.
+ * @return {string} An unambiguous string.
+ */
+function joinKeyParts(tag: string, ...values: string[]): string {
+  // Joining creates a flat string, whereas concatenating would keep every value alive in memory.
+  return [ tag, ...values.map(value => `${value.length}:${value}`) ].join('');
+}
+
+/**
+ * Transform a unique key to the RDFJS term it was created from.
+ * @param {string} key A key created by termToUniqueKey.
+ * @param {RDF.DataFactory} dataFactory An optional datafactory to create terms with.
+ * @return {RDF.Term} An RDFJS term.
+ */
+export function uniqueKeyToTerm(key: string, dataFactory?: RDF.DataFactory<RDF.BaseQuad>): RDF.Term {
+  const terms = uniqueKeyToTerms(key, dataFactory);
+  if (terms.length !== 1 || !terms[0]) {
+    throw new Error(`${key} is not the unique key of a single term`);
+  }
+  return terms[0];
+}
+
+/**
+ * Transform a unique key to the sequence of RDFJS terms it was created from.
+ * @param {string} key A key created by termsToUniqueKey, or a concatenation of such keys.
+ * @param {RDF.DataFactory} dataFactory An optional datafactory to create terms with.
+ * @return {(RDF.Term | undefined)[]} RDFJS terms, where undefined represents a missing term.
+ */
+export function uniqueKeyToTerms(
+  key: string,
+  dataFactory: RDF.DataFactory<RDF.BaseQuad> = FACTORY,
+): (RDF.Term | undefined)[] {
+  const lengthPrefix = /(\d+):/uy;
+  let position = 0;
+
+  function readValue(): string {
+    lengthPrefix.lastIndex = position;
+    const length = lengthPrefix.exec(key)?.[1];
+    const start = lengthPrefix.lastIndex;
+    position = start + Number(length);
+    if (!length || position > key.length) {
+      throw new Error(`${key} is not a unique key`);
+    }
+    return key.slice(start, position);
+  }
+
+  function readTerm(): RDF.Term {
+    switch (key[position++]) {
+      case 'N': return dataFactory.namedNode(readValue());
+      case 'B': return dataFactory.blankNode(readValue());
+      // Let stringToTerm handle data factories without variable support
+      case 'V': return stringToTerm(`?${readValue()}`, dataFactory);
+      case 'D': return dataFactory.defaultGraph();
+      case 'S': return dataFactory.literal(readValue());
+      case 'T': return dataFactory.literal(readValue(), dataFactory.namedNode(readValue()));
+      case 'L': return dataFactory.literal(
+        readValue(),
+        { language: readValue(), direction: <RDF.DirectionalLanguage['direction']> readValue() },
+      );
+      case 'Q': return dataFactory.quad(readTerm(), readTerm(), readTerm(), readTerm());
+      default: throw new Error(`${key} is not a unique key`);
+    }
+  }
+
+  const terms: (RDF.Term | undefined)[] = [];
+  while (position < key.length) {
+    if (key[position] === '-') {
+      position++;
+      terms.push(undefined);
+    } else {
+      terms.push(readTerm());
+    }
+  }
+  return terms;
 }
 
 export interface IStringQuad {

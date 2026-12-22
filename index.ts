@@ -8,6 +8,10 @@ import {
   stringQuadToQuad,
   stringToTerm,
   termToString,
+  termToUniqueKey,
+  termsToUniqueKey,
+  uniqueKeyToTerm,
+  uniqueKeyToTerms,
 } from './lib/TermUtil';
 
 export {
@@ -20,4 +24,8 @@ export {
   stringQuadToQuad,
   stringToTerm,
   termToString,
+  termToUniqueKey,
+  termsToUniqueKey,
+  uniqueKeyToTerm,
+  uniqueKeyToTerms,
 };
