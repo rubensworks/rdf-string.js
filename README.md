@@ -136,21 +136,14 @@ _The format of keys is internal, and may change between versions._
 
 ```javascript
 // Prints N18:http://example.org
-console.log(RdfString.termToUniqueKey(RdfDataModel.namedNode('http://example.org')));
-
-// Outputs the original named node
-RdfString.uniqueKeyToTerm('N18:http://example.org');
-```
-
-Sequences of terms, in which terms may be missing, have unique keys as well.
-
-```javascript
-// Prints V1:a-S3:abc
-const key = RdfString.termsToUniqueKey([ RdfDataModel.variable('a'), undefined, RdfDataModel.literal('abc') ]);
+const key = RdfString.termToUniqueKey(RdfDataModel.namedNode('http://example.org'));
 console.log(key);
 
-// Outputs the original terms
-RdfString.uniqueKeyToTerms(key);
+// Outputs the original named node
+RdfString.uniqueKeyToTerm(key);
+
+// Prints V1:a-S3:abc, the unique key of a sequence with a missing term
+console.log(RdfString.termsToUniqueKey([ RdfDataModel.variable('a'), undefined, RdfDataModel.literal('abc') ]));
 ```
 
 ## License

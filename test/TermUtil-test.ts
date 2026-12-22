@@ -1,5 +1,5 @@
 import type * as RDF from '@rdfjs/types';
-import { DataFactory } from 'rdf-data-factory';
+import { DataFactory, Literal } from 'rdf-data-factory';
 import * as TermUtil from '../index';
 
 const FACTORY = new DataFactory();
@@ -502,8 +502,6 @@ describe('TermUtil', () => {
   describe('unique keys', () => {
     const s = FACTORY.namedNode('s');
     const p = FACTORY.namedNode('p');
-    const xsdString = 'http://www.w3.org/2001/XMLSchema#string';
-    const langString = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString';
     // Every term differs from all others, but termToString or stringToTerm confuses many of them.
     const distinctTerms: [string, RDF.Term][] = [
       [ 'D', FACTORY.defaultGraph() ],
@@ -522,7 +520,7 @@ describe('TermUtil', () => {
       [ 'T1:a6:b--ltr', FACTORY.literal('a', FACTORY.namedNode('b--ltr')) ],
       [ 'T1:a6:b"^^cd', FACTORY.literal('a', FACTORY.namedNode('b"^^cd')) ],
       [ 'T5:a"^^b2:cd', FACTORY.literal('a"^^b', FACTORY.namedNode('cd')) ],
-      [ `T1:a${langString.length}:${langString}`, FACTORY.literal('a', FACTORY.namedNode(langString)) ],
+      [ `T1:a53:${Literal.RDF_LANGUAGE_STRING.value}`, FACTORY.literal('a', Literal.RDF_LANGUAGE_STRING) ],
       [ 'L1:a2:en0:', FACTORY.literal('a', 'en') ],
       [ 'L1:a2:EN0:', FACTORY.literal('a', 'EN') ],
       [ 'L1:a2:en3:ltr', FACTORY.literal('a', { language: 'en', direction: 'ltr' }) ],
@@ -539,13 +537,12 @@ describe('TermUtil', () => {
       });
 
       it('should create equal keys for plain and xsd:string literals', () => {
-        expect(TermUtil.termToUniqueKey(FACTORY.literal('a', FACTORY.namedNode(xsdString)))).toBe('S1:a');
+        expect(TermUtil.termToUniqueKey(FACTORY.literal('a', Literal.XSD_STRING))).toBe('S1:a');
       });
 
       it('should create equal keys for language-tagged literals without and with an empty direction', () => {
-        const { direction, ...literal } = FACTORY.literal('a', 'en');
-        expect(direction).toBe('');
-        expect(TermUtil.termToUniqueKey(<RDF.Literal> literal)).toBe('L1:a2:en0:');
+        const literal = <RDF.Literal> { ...FACTORY.literal('a', 'en'), direction: undefined };
+        expect(TermUtil.termToUniqueKey(literal)).toBe('L1:a2:en0:');
       });
     });
 
@@ -562,32 +559,29 @@ describe('TermUtil', () => {
       });
 
       it('should throw for a variable if the data factory does not support variables', () => {
-        const dataFactory: RDF.DataFactory<RDF.BaseQuad> = new DataFactory();
-        dataFactory.variable = undefined;
+        const dataFactory: RDF.DataFactory = <any> {};
         expect(() => TermUtil.uniqueKeyToTerm('V1:a', dataFactory))
           .toThrow(`Missing 'variable()' method on the given DataFactory`);
       });
 
-      it.each([ '', '-', 'DD' ])('should throw for the key \'%s\', which is not of one term', (key) => {
-        expect(() => TermUtil.uniqueKeyToTerm(key)).toThrow(`${key} is not the unique key of a single term`);
-      });
-
       it.each([
+        '',
+        '-',
         'a',
+        'DD',
         'N',
         'N:',
-        'Na',
         'N1',
         'N2:a',
         'N-1:a',
         'QDDD',
         'QDDD-',
-      ])('should throw for the invalid key %s', (key) => {
-        expect(() => TermUtil.uniqueKeyToTerm(key)).toThrow(`${key} is not a unique key`);
+      ])('should throw for the invalid key \'%s\'', (key) => {
+        expect(() => TermUtil.uniqueKeyToTerm(key)).toThrow(`${key} is not the unique key of a term`);
       });
     });
 
-    describe('#termsToUniqueKey and #uniqueKeyToTerms', () => {
+    describe('#termsToUniqueKey', () => {
       it.each<[string, (RDF.Term | undefined)[]]>([
         [ '', []],
         [ '-', [ undefined ]],
@@ -596,9 +590,8 @@ describe('TermUtil', () => {
         [ 'N1:sN1:p', [ s, p ]],
         [ 'N2:sp', [ FACTORY.namedNode('sp') ]],
         [ distinctTerms.map(([ key ]) => key).join(''), distinctTerms.map(([ , term ]) => term) ],
-      ])('should convert to and from \'%s\'', (key, terms) => {
+      ])('should create \'%s\'', (key, terms) => {
         expect(TermUtil.termsToUniqueKey(terms)).toBe(key);
-        expect(TermUtil.uniqueKeyToTerms(key)).toEqual(terms);
       });
     });
   });

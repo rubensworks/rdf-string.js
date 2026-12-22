@@ -11,7 +11,6 @@ import {
   termToUniqueKey,
   termsToUniqueKey,
   uniqueKeyToTerm,
-  uniqueKeyToTerms,
 } from './lib/TermUtil';
 
 export {
@@ -27,5 +26,4 @@ export {
   termToUniqueKey,
   termsToUniqueKey,
   uniqueKeyToTerm,
-  uniqueKeyToTerms,
 };
