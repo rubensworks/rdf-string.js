@@ -127,6 +127,25 @@ RdfString.stringQuadToQuad({
 });
 ```
 
+### Term to unique key
+
+Convert an RDFJS term to a string that is equal only for equal terms, for example to index terms in a `Map` or `Set`.
+Do not use `termToString` for this, as it writes for example `<?a>` and `?a`, or `<>` and the default graph, alike.
+
+_The format of keys is internal, and may change between versions._
+
+```javascript
+// Prints N18:http://example.org
+const key = RdfString.termToUniqueKey(RdfDataModel.namedNode('http://example.org'));
+console.log(key);
+
+// Outputs the original named node
+RdfString.uniqueKeyToTerm(key);
+
+// Prints V1:a-S3:abc, the unique key of a sequence with a missing term
+console.log(RdfString.termsToUniqueKey([ RdfDataModel.variable('a'), undefined, RdfDataModel.literal('abc') ]));
+```
+
 ## License
 This software is written by [Ruben Taelman](http://rubensworks.net/).
 These utility functions are inspired by the implementation of [N3.js](https://github.com/RubenVerborgh/N3.js).

@@ -1,5 +1,5 @@
 import type * as RDF from '@rdfjs/types';
-import { DataFactory } from 'rdf-data-factory';
+import { DataFactory, Literal } from 'rdf-data-factory';
 import * as TermUtil from '../index';
 
 const FACTORY = new DataFactory();
@@ -495,6 +495,119 @@ describe('TermUtil', () => {
         object: '"literal"',
         predicate: 'http://example.org/p',
         subject: 'http://example.org',
+      });
+    });
+  });
+
+  describe('unique keys', () => {
+    const s = FACTORY.namedNode('s');
+    const p = FACTORY.namedNode('p');
+    // Every term differs from all others, but termToString or stringToTerm confuses many of them.
+    const distinctTerms: [string, RDF.Term][] = [
+      [ 'D', FACTORY.defaultGraph() ],
+      [ 'N0:', FACTORY.namedNode('') ],
+      [ 'N1:a', FACTORY.namedNode('a') ],
+      [ 'N2:?a', FACTORY.namedNode('?a') ],
+      [ 'N3:_:a', FACTORY.namedNode('_:a') ],
+      [ 'N3:"a"', FACTORY.namedNode('"a"') ],
+      [ 'V1:a', FACTORY.variable('a') ],
+      [ 'B1:a', FACTORY.blankNode('a') ],
+      [ 'S0:', FACTORY.literal('') ],
+      [ 'S1:a', FACTORY.literal('a') ],
+      [ 'S3:1:a', FACTORY.literal('1:a') ],
+      [ 'S6:a"@en"', FACTORY.literal('a"@en"') ],
+      [ 'T1:a1:b', FACTORY.literal('a', FACTORY.namedNode('b')) ],
+      [ 'T1:a6:b--ltr', FACTORY.literal('a', FACTORY.namedNode('b--ltr')) ],
+      [ 'T1:a6:b"^^cd', FACTORY.literal('a', FACTORY.namedNode('b"^^cd')) ],
+      [ 'T5:a"^^b2:cd', FACTORY.literal('a"^^b', FACTORY.namedNode('cd')) ],
+      [ `T1:a53:${Literal.RDF_LANGUAGE_STRING.value}`, FACTORY.literal('a', Literal.RDF_LANGUAGE_STRING) ],
+      [ 'L1:a2:en0:', FACTORY.literal('a', 'en') ],
+      [ 'L1:a2:EN0:', FACTORY.literal('a', 'EN') ],
+      [ 'L1:a2:en3:ltr', FACTORY.literal('a', { language: 'en', direction: 'ltr' }) ],
+      [ 'L1:a2:en3:rtl', FACTORY.literal('a', { language: 'en', direction: 'rtl' }) ],
+      [ 'L1:a0:3:ltr', FACTORY.literal('a', { language: '', direction: 'ltr' }) ],
+      [ 'L1:a0:3:rtl', FACTORY.literal('a', { language: '', direction: 'rtl' }) ],
+      [ 'QN1:sN1:pN2:?aD', FACTORY.quad(s, p, FACTORY.namedNode('?a')) ],
+      [ 'QN1:sN1:pV1:aD', FACTORY.quad(s, p, FACTORY.variable('a')) ],
+      [ 'QN1:sN1:pV1:aN0:', FACTORY.quad(s, p, FACTORY.variable('a'), FACTORY.namedNode('')) ],
+      [ 'QQN1:sN1:pS4:a> bDN1:pN1:sN1:s', FACTORY.quad(FACTORY.quad(s, p, FACTORY.literal('a> b')), p, s, s) ],
+    ];
+
+    describe('#termToUniqueKey', () => {
+      it.each(distinctTerms)('should create %s', (key, term) => {
+        expect(TermUtil.termToUniqueKey(term)).toBe(key);
+      });
+
+      it('should create equal keys for plain and xsd:string literals', () => {
+        expect(TermUtil.termToUniqueKey(FACTORY.literal('a', Literal.XSD_STRING))).toBe('S1:a');
+      });
+
+      it('should create equal keys for language-tagged literals without and with an empty direction', () => {
+        const literal = <RDF.Literal> { ...FACTORY.literal('a', 'en'), direction: undefined };
+        expect(TermUtil.termToUniqueKey(literal)).toBe('L1:a2:en0:');
+      });
+
+      it.each([ 'Other', undefined ])('should throw for the unknown term type %s', (termType) => {
+        expect(() => TermUtil.termToUniqueKey(<any> { termType })).toThrow(`Unknown term type ${termType}`);
+      });
+    });
+
+    describe('#uniqueKeyToTerm', () => {
+      it.each(distinctTerms)('should recreate the term of %s', (key, term) => {
+        expect(TermUtil.uniqueKeyToTerm(key)).toEqual(term);
+      });
+
+      it('should use the given data factory for nested terms', () => {
+        const dataFactory = new DataFactory();
+        const namedNode = jest.spyOn(dataFactory, 'namedNode');
+        TermUtil.uniqueKeyToTerm('QN1:sN1:pT1:a1:bD', dataFactory);
+        expect(namedNode.mock.calls).toEqual([[ 's' ], [ 'p' ], [ 'b' ]]);
+      });
+
+      it('should support data factories without support for directions', () => {
+        const dataFactory = new DataFactory();
+        const literal = jest.spyOn(dataFactory, 'literal');
+        TermUtil.uniqueKeyToTerm('L1:a2:en0:', dataFactory);
+        expect(literal).toHaveBeenCalledWith('a', 'en');
+      });
+
+      it('should throw for a variable if the data factory does not support variables', () => {
+        const dataFactory: RDF.DataFactory = <any> {};
+        expect(() => TermUtil.uniqueKeyToTerm('V1:a', dataFactory))
+          .toThrow(`Missing 'variable()' method on the given DataFactory`);
+      });
+
+      it.each([
+        '',
+        '-',
+        'a',
+        'DD',
+        'N',
+        'N:',
+        'N1',
+        'N2:a',
+        'Na:a',
+        'N-1:a',
+        'QN1',
+        'QN-5:',
+        'QDDD',
+        'QDDD-',
+      ])('should throw for the invalid key \'%s\'', (key) => {
+        expect(() => TermUtil.uniqueKeyToTerm(key)).toThrow(`${key} is not the unique key of a term`);
+      });
+    });
+
+    describe('#termsToUniqueKey', () => {
+      it.each<[string, (RDF.Term | undefined)[]]>([
+        [ '', []],
+        [ '-', [ undefined ]],
+        [ '-N1:s', [ undefined, s ]],
+        [ 'N1:s-', [ s, undefined ]],
+        [ 'N1:sN1:p', [ s, p ]],
+        [ 'N2:sp', [ FACTORY.namedNode('sp') ]],
+        [ distinctTerms.map(([ key ]) => key).join(''), distinctTerms.map(([ , term ]) => term) ],
+      ])('should create \'%s\'', (key, terms) => {
+        expect(TermUtil.termsToUniqueKey(terms)).toBe(key);
       });
     });
   });
