@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+<a name="v2.1.0"></a>
+## [v2.1.0](https://github.com/rubensworks/rdf-string.js/compare/v2.0.0...v2.1.0) - 2026-12-23
+
+### Added
+* [Add unique codec methods for terms (#48)](https://github.com/rubensworks/rdf-string.js/commit/a2b757e18576af8b5f05017579dc85893f707902)
+
 <a name="v2.0.1"></a>
 ## [v2.0.1](https://github.com/rubensworks/rdf-string.js/compare/v2.0.0...v2.0.1) - 2025-01-08
 
