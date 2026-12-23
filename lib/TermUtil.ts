@@ -260,7 +260,10 @@ export function stringQuadToQuad<TQ extends RDF.BaseQuad = RDF.Quad>(
  * @return {string} A key from which uniqueKeyToTerm can recreate the term.
  */
 export function termToUniqueKey(term: RDF.Term): string {
-  return termsToUniqueKey([ term ]);
+  // Wrapping the term in an array for termsToUniqueKey would be measurably slower.
+  const stringBuilder: string[] = [];
+  appendKeyParts(stringBuilder, term);
+  return stringBuilder.join('');
 }
 
 /**
@@ -269,52 +272,57 @@ export function termToUniqueKey(term: RDF.Term): string {
  * @return {string} The concatenated keys of the terms, with `-` for each missing term.
  */
 export function termsToUniqueKey(terms: (RDF.Term | undefined)[]): string {
-  const keyParts: string[] = [];
+  const stringBuilder: string[] = [];
   for (const term of terms) {
     if (term) {
-      appendKeyParts(keyParts, term);
+      appendKeyParts(stringBuilder, term);
     } else {
-      keyParts.push('-');
+      stringBuilder.push('-');
     }
   }
   // A single join creates a flat string, whereas concatenating would keep every value alive in memory.
-  return keyParts.join('');
+  return stringBuilder.join('');
 }
 
 /**
- * Append the type tag and length-prefixed values of a term to the parts of a key.
- * @param {string[]} keyParts The parts to append to.
+ * Append the type tag and length-prefixed values of a term to a string builder.
+ * @param {string[]} stringBuilder The string builder to append to.
  * @param {RDF.Term} term An RDFJS term.
  */
-function appendKeyParts(keyParts: string[], term: RDF.Term): void {
+function appendKeyParts(stringBuilder: string[], term: RDF.Term): void {
   switch (term.termType) {
     case 'NamedNode':
-      keyParts.push('N', prefixLength(term.value));
+      stringBuilder.push('N', prefixLength(term.value));
       break;
     case 'BlankNode':
-      keyParts.push('B', prefixLength(term.value));
+      stringBuilder.push('B', prefixLength(term.value));
       break;
     case 'Variable':
-      keyParts.push('V', prefixLength(term.value));
+      stringBuilder.push('V', prefixLength(term.value));
       break;
     case 'DefaultGraph':
-      keyParts.push('D');
+      stringBuilder.push('D');
       break;
     case 'Literal':
       if (term.language || term.direction) {
-        keyParts.push('L', prefixLength(term.value), prefixLength(term.language), prefixLength(term.direction ?? ''));
+        stringBuilder.push(
+          'L',
+          prefixLength(term.value),
+          prefixLength(term.language),
+          prefixLength(term.direction ?? ''),
+        );
       } else if (term.datatype.value === XSD_STRING) {
-        keyParts.push('S', prefixLength(term.value));
+        stringBuilder.push('S', prefixLength(term.value));
       } else {
-        keyParts.push('T', prefixLength(term.value), prefixLength(term.datatype.value));
+        stringBuilder.push('T', prefixLength(term.value), prefixLength(term.datatype.value));
       }
       break;
     case 'Quad':
-      keyParts.push('Q');
-      appendKeyParts(keyParts, term.subject);
-      appendKeyParts(keyParts, term.predicate);
-      appendKeyParts(keyParts, term.object);
-      appendKeyParts(keyParts, term.graph);
+      stringBuilder.push('Q');
+      appendKeyParts(stringBuilder, term.subject);
+      appendKeyParts(stringBuilder, term.predicate);
+      appendKeyParts(stringBuilder, term.object);
+      appendKeyParts(stringBuilder, term.graph);
       break;
     default:
       throw new Error(`Unknown term type ${(<RDF.Term> term).termType}`);
@@ -337,18 +345,17 @@ function prefixLength(value: string): string {
  * @return {RDF.Term} An RDFJS term.
  */
 export function uniqueKeyToTerm(key: string, dataFactory: RDF.DataFactory<RDF.BaseQuad> = FACTORY): RDF.Term {
-  const lengthPrefix = /(\d+):/uy;
   let position = 0;
 
   function readValue(): string {
-    lengthPrefix.lastIndex = position;
-    const length = lengthPrefix.exec(key)?.[1];
-    const start = lengthPrefix.lastIndex;
-    position = start + Number(length);
-    if (!length || position > key.length) {
+    const colon = key.indexOf(':', position);
+    const start = colon + 1;
+    const end = start + Number(key.slice(position, colon));
+    if (!(colon > position && end >= start && end <= key.length)) {
       throw new Error(`${key} is not the unique key of a term`);
     }
-    return key.slice(start, position);
+    position = end;
+    return key.slice(start, end);
   }
 
   function readTerm(): RDF.Term {

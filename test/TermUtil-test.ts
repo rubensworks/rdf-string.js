@@ -586,7 +586,10 @@ describe('TermUtil', () => {
         'N:',
         'N1',
         'N2:a',
+        'Na:a',
         'N-1:a',
+        'QN1',
+        'QN-5:',
         'QDDD',
         'QDDD-',
       ])('should throw for the invalid key \'%s\'', (key) => {
