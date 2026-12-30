@@ -146,6 +146,13 @@ RdfString.uniqueKeyToTerm(key);
 console.log(RdfString.termsToUniqueKey([ RdfDataModel.variable('a'), undefined, RdfDataModel.literal('abc') ]));
 ```
 
+## Contributing
+
+AI-assisted contributions are welcome, but they must be motivated by the need of a real human.
+Contributions from AI bots that scan issue trackers and make PRs just to increase their contribution count are not allowed.
+That is because it's easier for us maintainers to generate a PR with AI and review it,
+than it is to review an AI-generated PR by someone else.
+
 ## License
 This software is written by [Ruben Taelman](http://rubensworks.net/).
 These utility functions are inspired by the implementation of [N3.js](https://github.com/RubenVerborgh/N3.js).
